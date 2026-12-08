@@ -1,0 +1,264 @@
+import * as THREE from 'three';
+import { createCurvedPetalGeometry } from './petalGeometry';
+
+interface StormParticle {
+  pos: THREE.Vector3;
+  vel: THREE.Vector3;
+  rot: THREE.Euler;
+  rotSpeed: THREE.Vector3;
+  scale: number;
+  seed: number;
+  swirlRadius: number;
+  swirlAngle: number;
+  swirlZ: number;
+  arrivalThreshold: number; // introProgress value when this petal merges into its rose whorl
+  targetRadius: number;
+}
+
+export interface PetalStormRig {
+  group: THREE.Group;
+  triggerBurst: (direction: 1 | -1, petalIndices: number[], tintHex?: string) => void;
+  setActivePetals: (petalIndices: number[], tintHex?: string) => void;
+  update: (
+    time: number,
+    dt: number,
+    mode: 'intro-converge' | 'dive' | 'bouquet' | 'finale',
+    introProgress?: number,
+    stormBoost?: number
+  ) => void;
+  dispose: () => void;
+}
+
+/**
+ * Photorealistic 3D Petal & Leaf Storm ("flower ki tukde"):
+ * Uses opaque alpha-tested materials (alphaTest: 0.44, transparent: false) so petals
+ * NEVER turn pale pink or show translucent edges.
+ * - In 'intro-converge': petals swirl with lively organic turbulence ("halchal") and
+ *   sequentially spiral inward to tuck behind each forming Rose whorl as you scroll.
+ */
+export function createPetalStorm(): PetalStormRig {
+  const group = new THREE.Group();
+  const loader = new THREE.TextureLoader();
+
+  const textures = Array.from({ length: 8 }, (_, idx) => {
+    const tex = loader.load(`/assets/petal-${idx}.png`);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.anisotropy = 4;
+    return tex;
+  });
+
+  const curvedPetalGeom = createCurvedPetalGeometry({
+    width: 0.27,
+    height: 0.33,
+    wSegs: 6,
+    hSegs: 8,
+    cupDepth: 0.068,
+    archBend: 0.075,
+    tipCurl: -0.03,
+    ruffleAmp: 0.012,
+  });
+  curvedPetalGeom.center();
+
+  // Opaque alpha-tested material: crisp rich velvet color with zero pale-pink blending!
+  const materials = textures.map(
+    (tex) =>
+      new THREE.MeshBasicMaterial({
+        map: tex,
+        transparent: false,
+        alphaTest: 0.44,
+        depthWrite: true,
+        side: THREE.DoubleSide,
+      })
+  );
+
+  const perSpeciesCount = 54;
+  const meshes: THREE.InstancedMesh[] = [];
+  const particleBanks: StormParticle[][] = [];
+
+  for (let s = 0; s < 8; s++) {
+    const mesh = new THREE.InstancedMesh(curvedPetalGeom, materials[s], perSpeciesCount);
+    mesh.frustumCulled = false;
+    group.add(mesh);
+    meshes.push(mesh);
+
+    const bank: StormParticle[] = [];
+    for (let i = 0; i < perSpeciesCount; i++) {
+      const idx = s * perSpeciesCount + i;
+      const angle = (idx * 2.39996) % (Math.PI * 2);
+      const r = 0.8 + ((idx * 37) % 100) * 0.025;
+      const frac = i / Math.max(1, perSpeciesCount - 1);
+
+      bank.push({
+        pos: new THREE.Vector3(
+          Math.cos(angle) * r * 1.4,
+          Math.sin(angle) * r * 0.95,
+          (((idx * 29) % 100) / 100 - 0.5) * 3.4
+        ),
+        vel: new THREE.Vector3(
+          Math.sin(idx * 3.1) * 0.22,
+          -0.22 - ((idx * 13) % 10) * 0.028,
+          Math.cos(idx * 2.7) * 0.14
+        ),
+        rot: new THREE.Euler(idx * 0.5, idx * 0.9, idx * 0.3),
+        rotSpeed: new THREE.Vector3(
+          1.05 + ((idx * 5) % 10) * 0.2,
+          1.25 + ((idx * 7) % 10) * 0.22,
+          0.9 + ((idx * 11) % 10) * 0.18
+        ),
+        scale: 0.52 + ((idx * 41) % 100) * 0.0052,
+        seed: idx * 1.37,
+        swirlRadius: r,
+        swirlAngle: angle,
+        swirlZ: (((idx * 23) % 100) / 100 - 0.5) * 2.0,
+        // Staggered arrival across the scroll window (0.18 -> 0.96)
+        arrivalThreshold: 0.22 + frac * 0.74,
+        targetRadius: 0.12 + frac * 0.62,
+      });
+    }
+    particleBanks.push(bank);
+  }
+
+  let activeIndices = new Set<number>([0, 1, 6, 7]);
+  let stormImpulse = 0;
+  let stormDir: 1 | -1 = 1;
+
+  const dummy = new THREE.Object3D();
+
+  return {
+    group,
+    triggerBurst(direction, petalIndices, tintHex = '#ffffff') {
+      stormImpulse = 1.0;
+      stormDir = direction;
+      activeIndices = new Set(petalIndices);
+      const tint = new THREE.Color(tintHex);
+      materials.forEach((m, i) => {
+        if (i < 6) m.color.copy(tint);
+      });
+    },
+    setActivePetals(petalIndices, tintHex = '#ffffff') {
+      activeIndices = new Set(petalIndices);
+      const tint = new THREE.Color(tintHex);
+      materials.forEach((m, i) => {
+        if (i < 6) m.color.copy(tint);
+      });
+    },
+    update(time, dt, mode, introProgress = 0, externalBoost = 0) {
+      stormImpulse = Math.max(0, stormImpulse - dt * 0.85);
+      const totalStorm = Math.min(1.5, stormImpulse + externalBoost);
+      const safeDt = Math.min(dt, 0.05);
+
+      for (let s = 0; s < meshes.length; s++) {
+        const mesh = meshes[s];
+        const bank = particleBanks[s];
+
+        const isAllowed =
+          mode === 'intro-converge' || mode === 'dive'
+            ? s === 0 || s === 1
+            : activeIndices.has(s);
+
+        // Once scroll completes (>= 0.98), all intro petals have merged into the Rose!
+        if (mode === 'intro-converge' && introProgress >= 0.985) {
+          mesh.visible = false;
+          continue;
+        }
+
+        mesh.visible = isAllowed;
+        if (!mesh.visible) continue;
+
+        for (let i = 0; i < bank.length; i++) {
+          const p = bank[i];
+
+          if (mode === 'intro-converge') {
+            // Local progress of this individual petal toward its Rose whorl
+            const localP = THREE.MathUtils.clamp(introProgress / p.arrivalThreshold, 0, 1);
+            const easeP = localP * localP * (3 - 2 * localP);
+
+            // Lively "halchal" turbulence while orbiting, smoothly dampening as it locks behind whorl
+            const halchal = 1 - easeP * 0.85;
+            const orbitAngle =
+              p.swirlAngle + time * (0.48 + (i % 5) * 0.08) + easeP * 4.4;
+
+            const rx = THREE.MathUtils.lerp(p.swirlRadius * 1.42, p.targetRadius, easeP);
+            const ry = THREE.MathUtils.lerp(p.swirlRadius * 0.9, p.targetRadius, easeP);
+
+            const turbX = Math.sin(time * 1.65 + p.seed) * 0.24 * halchal;
+            const turbY = Math.cos(time * 1.45 + p.seed * 1.2) * 0.2 * halchal;
+            const turbZ = Math.sin(time * 1.3 + p.seed * 0.7) * 0.28 * halchal;
+
+            // Tuck behind the emerging Rose plane (-0.28) as localP -> 1 so it never pastes on top!
+            const targetZ = THREE.MathUtils.lerp(p.swirlZ, -0.22, easeP);
+
+            dummy.position.set(
+              Math.cos(orbitAngle) * rx + turbX,
+              Math.sin(orbitAngle) * ry + turbY,
+              targetZ + turbZ
+            );
+
+            dummy.rotation.set(
+              p.rot.x + time * p.rotSpeed.x + Math.sin(time * 2.4 + p.seed) * 0.45,
+              p.rot.y + time * p.rotSpeed.y + Math.cos(time * 2.1 + p.seed) * 0.45,
+              p.rot.z + time * p.rotSpeed.z
+            );
+
+            // Scale down cleanly to 0 right as it merges into the Rose whorl
+            const tuckScale = localP > 0.84 ? Math.max(0, 1 - (localP - 0.84) / 0.16) : 1;
+            dummy.scale.setScalar(p.scale * (0.9 - easeP * 0.22) * tuckScale);
+          } else if (mode === 'dive') {
+            const ang = p.swirlAngle + time * 0.38;
+            p.pos.x += Math.cos(ang) * safeDt * 3.8;
+            p.pos.y += Math.sin(ang) * safeDt * 3.2;
+            p.pos.z += safeDt * 5.4;
+            if (p.pos.z > 4.2) {
+              p.pos.set(Math.cos(ang) * 0.45, Math.sin(ang) * 0.45, -1.6);
+            }
+            p.rot.x += p.rotSpeed.x * safeDt * 2.5;
+            p.rot.y += p.rotSpeed.y * safeDt * 2.5;
+            dummy.position.copy(p.pos);
+            dummy.rotation.copy(p.rot);
+            dummy.scale.setScalar(p.scale * 1.12);
+          } else {
+            // Bouquet & Finale mode: lively continuous wind flutter ("halchal") + storm bursts
+            const gustX = stormDir * totalStorm * (8.4 + (i % 5) * 1.25);
+            const gustY = totalStorm * Math.sin(p.seed + time * 2.3) * 2.9;
+            const halchalX =
+              Math.sin(time * 1.45 + p.pos.y * 0.8 + p.seed) * (0.62 + totalStorm * 2.6);
+            const halchalY = -0.25 + Math.cos(time * 1.15 + p.pos.x * 0.7 + p.seed) * 0.36;
+            const halchalZ = Math.sin(time * 1.25 + p.seed) * 0.28;
+
+            p.pos.x += (p.vel.x + halchalX + gustX) * safeDt;
+            p.pos.y += (p.vel.y + halchalY + gustY) * safeDt;
+            p.pos.z += (p.vel.z + halchalZ) * safeDt;
+
+            if (p.pos.x > 6.5) p.pos.x = -6.5;
+            if (p.pos.x < -6.5) p.pos.x = 6.5;
+            if (p.pos.y < -4.2) p.pos.y = 4.2;
+            if (p.pos.y > 4.2) p.pos.y = -4.2;
+            if (p.pos.z > 3.2) p.pos.z = -2.4;
+            if (p.pos.z < -2.4) p.pos.z = 3.2;
+
+            const spin = 1.3 + totalStorm * 4.8;
+            p.rot.x += p.rotSpeed.x * safeDt * spin;
+            p.rot.y += p.rotSpeed.y * safeDt * spin;
+            p.rot.z += p.rotSpeed.z * safeDt * spin;
+
+            const distCenter = Math.hypot(p.pos.x, p.pos.y);
+            const clearScale = totalStorm < 0.2 && distCenter < 1.35 ? 0.68 : 1.0;
+
+            dummy.position.copy(p.pos);
+            dummy.rotation.copy(p.rot);
+            dummy.scale.setScalar(p.scale * clearScale * (1 + totalStorm * 0.35));
+          }
+
+          dummy.updateMatrix();
+          mesh.setMatrixAt(i, dummy.matrix);
+        }
+        mesh.instanceMatrix.needsUpdate = true;
+      }
+    },
+    dispose() {
+      curvedPetalGeom.dispose();
+      textures.forEach((t) => t.dispose());
+      materials.forEach((m) => m.dispose());
+    },
+  };
+}
