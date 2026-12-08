@@ -62,8 +62,8 @@ export function createHeroRanunculus(): HeroRanunculusRig {
   return {
     group,
     update(time, assembleProgress, diveProgress, visibility) {
-      // Only reveal whorls once swirling petals actually reach the center (>= 0.38)
-      group.visible = visibility > 0.01 && assembleProgress > 0.38;
+      // Wait until the petals have physically gathered around the center (>= 0.54)
+      group.visible = visibility > 0.01 && assembleProgress > 0.54;
       if (!group.visible) return;
 
       const easeDive = diveProgress * diveProgress * (3 - 2 * diveProgress);
@@ -71,32 +71,33 @@ export function createHeroRanunculus(): HeroRanunculusRig {
 
       for (const layer of whorls) {
         const w = layer.index;
-        // Sequential arrival window from whorl 0 (0.38..0.63) out to whorl 6 (0.75..1.00)
-        const startP = 0.38 + w * 0.062;
-        const span = 0.25;
+        // Sequential spiral unfurl from center heart (0.54..0.76) out to guard petals (0.78..1.00)
+        const startP = 0.54 + w * 0.04;
+        const span = 0.22;
         const localT = THREE.MathUtils.clamp((assembleProgress - startP) / span, 0, 1);
         const easeT = localT * localT * (3 - 2 * localT);
 
-        layer.mesh.visible = easeT > 0.01;
+        layer.mesh.visible = easeT > 0.04;
         if (!layer.mesh.visible) continue;
 
-        // Inner bud expands slightly outward; outer petals contract inward from swirling halo!
-        const startScale = w <= 1 ? 0.55 : 1.18 + w * 0.05;
+        // Grow cleanly from inside the dense crimson petal cluster at FULL rich color (no pale ghost opacity!)
+        const startScale = w <= 1 ? 0.12 : 0.42 + w * 0.05;
         const assembledScale = THREE.MathUtils.lerp(startScale, 1.0, easeT);
         const diveScale = 1 + easeDive * (1.25 + w * 0.18);
 
         layer.mesh.scale.setScalar(assembledScale * diveScale);
 
-        // Spiral twist settles smoothly into locked bloom alignment
         const spinDir = w % 2 === 0 ? 1 : -1;
         layer.mesh.rotation.z =
           (1 - easeT) * 1.15 * spinDir + easeDive * (0.14 + w * 0.03) * spinDir;
 
         layer.mesh.position.z =
-          layer.baseZ - (1 - easeT) * (0.25 + w * 0.05) + easeDive * (0.75 + w * 0.16);
+          layer.baseZ - (1 - easeT) * (0.14 + w * 0.03) + easeDive * (0.75 + w * 0.16);
 
         const fadeOutDive = Math.max(0, 1 - easeDive * (0.94 - w * 0.02));
-        layer.mat.opacity = visibility * Math.pow(easeT, 0.75) * fadeOutDive;
+        // Keep opacity crisp (1.0 once past threshold) during assembly so it never looks washed-out grey-pink
+        const asmOpacity = THREE.MathUtils.clamp(easeT * 3.2, 0, 1);
+        layer.mat.opacity = visibility * asmOpacity * fadeOutDive;
       }
     },
     dispose() {

@@ -110,9 +110,9 @@ export function createPetalStorm(): PetalStormRig {
         swirlRadius: r,
         swirlAngle: angle,
         swirlZ: (((idx * 23) % 100) / 100 - 0.5) * 2.0,
-        // Staggered arrival across the scroll window (0.42 -> 0.98)
-        arrivalThreshold: 0.42 + frac * 0.56,
-        targetRadius: 0.08 + frac * 0.58,
+        // Staggered arrival across the scroll window (0.50 -> 0.98)
+        arrivalThreshold: 0.50 + frac * 0.48,
+        targetRadius: 0.06 + frac * 0.52,
       });
     }
     particleBanks.push(bank);
