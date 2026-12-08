@@ -27,6 +27,13 @@ export function App() {
 
   useEffect(() => {
     stageRef.current = stage;
+    // Automatically pass straight through the Rose dive (stage 2) into Letter N° 01 (stage 3)
+    if (stage === 2) {
+      const timer = window.setTimeout(() => {
+        setStage((s) => (s === 2 ? 3 : s));
+      }, 1050);
+      return () => window.clearTimeout(timer);
+    }
   }, [stage]);
 
   useEffect(() => {
@@ -75,6 +82,11 @@ export function App() {
       if (cur === 1 && delta === -1) {
         setIntroProgress(0);
         setStage(0);
+        return;
+      }
+      if (cur === 3 && delta === -1) {
+        // Stepping back from N° 01 returns cleanly to the formed Rose (skipping stuck dive frame)
+        setStage(1);
         return;
       }
       setStage((s) => Math.max(0, Math.min(STAGES.length - 1, s + delta)));

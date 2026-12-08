@@ -62,7 +62,8 @@ export function createHeroRanunculus(): HeroRanunculusRig {
   return {
     group,
     update(time, assembleProgress, diveProgress, visibility) {
-      group.visible = visibility > 0.01 && assembleProgress > 0.08;
+      // Only reveal whorls once swirling petals actually reach the center (>= 0.38)
+      group.visible = visibility > 0.01 && assembleProgress > 0.38;
       if (!group.visible) return;
 
       const easeDive = diveProgress * diveProgress * (3 - 2 * diveProgress);
@@ -70,9 +71,9 @@ export function createHeroRanunculus(): HeroRanunculusRig {
 
       for (const layer of whorls) {
         const w = layer.index;
-        // Sequential arrival window from whorl 0 (0.08..0.40) out to whorl 6 (0.64..1.00)
-        const startP = 0.08 + w * 0.092;
-        const span = 0.34;
+        // Sequential arrival window from whorl 0 (0.38..0.63) out to whorl 6 (0.75..1.00)
+        const startP = 0.38 + w * 0.062;
+        const span = 0.25;
         const localT = THREE.MathUtils.clamp((assembleProgress - startP) / span, 0, 1);
         const easeT = localT * localT * (3 - 2 * localT);
 
