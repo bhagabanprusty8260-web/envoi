@@ -1,9 +1,12 @@
 import * as THREE from 'three';
+import type { CursorState } from './heroRanunculus';
 import { createCurvedPetalGeometry } from './petalGeometry';
 
 interface StormParticle {
   pos: THREE.Vector3;
   vel: THREE.Vector3;
+  wakeOffset: THREE.Vector3;
+  wakeRot: THREE.Vector3;
   rot: THREE.Euler;
   rotSpeed: THREE.Vector3;
   scale: number;
@@ -11,7 +14,7 @@ interface StormParticle {
   swirlRadius: number;
   swirlAngle: number;
   swirlZ: number;
-  arrivalThreshold: number; // introProgress value when this petal merges into its rose whorl
+  arrivalThreshold: number;
   targetRadius: number;
 }
 
@@ -24,17 +27,17 @@ export interface PetalStormRig {
     dt: number,
     mode: 'intro-converge' | 'dive' | 'bouquet' | 'finale',
     introProgress?: number,
-    stormBoost?: number
+    stormBoost?: number,
+    cursor?: CursorState
   ) => void;
   dispose: () => void;
 }
 
 /**
  * Photorealistic 3D Petal & Leaf Storm ("flower ki tukde"):
- * Uses opaque alpha-tested materials (alphaTest: 0.44, transparent: false) so petals
- * NEVER turn pale pink or show translucent edges.
- * - In 'intro-converge': petals swirl with lively organic turbulence ("halchal") and
- *   sequentially spiral inward to tuck behind each forming Rose whorl as you scroll.
+ * - Opaque alpha-tested crimson/floral cutouts (zero pale ghosting)
+ * - Responds to cursor proximity ("halchal"): bringing the cursor near any
+ *   swirling or floating petal pushes, spins, and flutters it naturally!
  */
 export function createPetalStorm(): PetalStormRig {
   const group = new THREE.Group();
@@ -59,7 +62,6 @@ export function createPetalStorm(): PetalStormRig {
   });
   curvedPetalGeom.center();
 
-  // Opaque alpha-tested material: crisp rich velvet color with zero pale-pink blending!
   const materials = textures.map(
     (tex) =>
       new THREE.MeshBasicMaterial({
@@ -99,6 +101,8 @@ export function createPetalStorm(): PetalStormRig {
           -0.22 - ((idx * 13) % 10) * 0.028,
           Math.cos(idx * 2.7) * 0.14
         ),
+        wakeOffset: new THREE.Vector3(),
+        wakeRot: new THREE.Vector3(),
         rot: new THREE.Euler(idx * 0.5, idx * 0.9, idx * 0.3),
         rotSpeed: new THREE.Vector3(
           1.05 + ((idx * 5) % 10) * 0.2,
@@ -110,7 +114,6 @@ export function createPetalStorm(): PetalStormRig {
         swirlRadius: r,
         swirlAngle: angle,
         swirlZ: (((idx * 23) % 100) / 100 - 0.5) * 2.0,
-        // Petals pack densely right over the center (0.0 -> 0.48) before whorls emerge
         arrivalThreshold: 0.62 + frac * 0.36,
         targetRadius: 0.01 + frac * 0.48,
       });
@@ -142,10 +145,16 @@ export function createPetalStorm(): PetalStormRig {
         if (i < 6) m.color.copy(tint);
       });
     },
-    update(time, dt, mode, introProgress = 0, externalBoost = 0) {
+    update(time, dt, mode, introProgress = 0, externalBoost = 0, cursor) {
       stormImpulse = Math.max(0, stormImpulse - dt * 0.85);
       const totalStorm = Math.min(1.5, stormImpulse + externalBoost);
       const safeDt = Math.min(dt, 0.05);
+
+      const cx = cursor?.x ?? 99;
+      const cy = cursor?.y ?? 99;
+      const cvx = cursor?.vx ?? 0;
+      const cvy = cursor?.vy ?? 0;
+      const cSpeed = Math.min(3.0, cursor?.speed ?? 0);
 
       for (let s = 0; s < meshes.length; s++) {
         const mesh = meshes[s];
@@ -156,7 +165,6 @@ export function createPetalStorm(): PetalStormRig {
             ? s === 0 || s === 1
             : activeIndices.has(s);
 
-        // Once scroll completes (>= 0.98), all intro petals have merged into the Rose!
         if (mode === 'intro-converge' && introProgress >= 0.985) {
           mesh.visible = false;
           continue;
@@ -169,11 +177,9 @@ export function createPetalStorm(): PetalStormRig {
           const p = bank[i];
 
           if (mode === 'intro-converge') {
-            // Local progress of this individual petal toward its Rose whorl
             const localP = THREE.MathUtils.clamp(introProgress / p.arrivalThreshold, 0, 1);
             const easeP = localP * localP * (3 - 2 * localP);
 
-            // Lively "halchal" turbulence while orbiting, smoothly dampening as it locks behind whorl
             const halchal = 1 - easeP * 0.85;
             const orbitAngle =
               p.swirlAngle + time * (0.48 + (i % 5) * 0.08) + easeP * 4.4;
@@ -185,22 +191,38 @@ export function createPetalStorm(): PetalStormRig {
             const turbY = Math.cos(time * 1.45 + p.seed * 1.2) * 0.2 * halchal;
             const turbZ = Math.sin(time * 1.3 + p.seed * 0.7) * 0.28 * halchal;
 
-            // Tuck behind the emerging Rose plane (-0.28) as localP -> 1 so it never pastes on top!
             const targetZ = THREE.MathUtils.lerp(p.swirlZ, -0.22, easeP);
 
+            const px = Math.cos(orbitAngle) * rx + turbX;
+            const py = Math.sin(orbitAngle) * ry + turbY;
+
+            // Cursor proximity wake on swirling intro petals ("halchal")
+            const dx = px - cx;
+            const dy = py - cy;
+            const dist = Math.hypot(dx, dy);
+            if (dist < 0.95 && dist > 0.001) {
+              const force = Math.pow(1 - dist / 0.95, 1.5) * (0.35 + cSpeed * 0.45) * halchal;
+              p.wakeOffset.x += ((dx / dist) * force * 0.9 + cvx * force * 0.35) * safeDt * 6;
+              p.wakeOffset.y += ((dy / dist) * force * 0.9 + cvy * force * 0.35) * safeDt * 6;
+              p.wakeOffset.z += Math.sin(time * 8 + p.seed) * force * 0.4 * safeDt * 6;
+              p.wakeRot.x += (1.8 + cSpeed) * force * safeDt * 8;
+              p.wakeRot.y += (2.2 + cSpeed) * force * safeDt * 8;
+            }
+            p.wakeOffset.multiplyScalar(0.92);
+            p.wakeRot.multiplyScalar(0.94);
+
             dummy.position.set(
-              Math.cos(orbitAngle) * rx + turbX,
-              Math.sin(orbitAngle) * ry + turbY,
-              targetZ + turbZ
+              px + p.wakeOffset.x,
+              py + p.wakeOffset.y,
+              targetZ + turbZ + p.wakeOffset.z
             );
 
             dummy.rotation.set(
-              p.rot.x + time * p.rotSpeed.x + Math.sin(time * 2.4 + p.seed) * 0.45,
-              p.rot.y + time * p.rotSpeed.y + Math.cos(time * 2.1 + p.seed) * 0.45,
+              p.rot.x + time * p.rotSpeed.x + Math.sin(time * 2.4 + p.seed) * 0.45 + p.wakeRot.x,
+              p.rot.y + time * p.rotSpeed.y + Math.cos(time * 2.1 + p.seed) * 0.45 + p.wakeRot.y,
               p.rot.z + time * p.rotSpeed.z
             );
 
-            // Keep petals packed densely over center until the whorl covers them, then tuck cleanly!
             const tuckScale = localP > 0.9 ? Math.max(0, 1 - (localP - 0.9) / 0.1) : 1;
             dummy.scale.setScalar(p.scale * (0.94 - easeP * 0.14) * tuckScale);
           } else if (mode === 'dive') {
@@ -217,7 +239,6 @@ export function createPetalStorm(): PetalStormRig {
             dummy.rotation.copy(p.rot);
             dummy.scale.setScalar(p.scale * 1.12);
           } else {
-            // Bouquet & Finale mode: lively continuous wind flutter ("halchal") + storm bursts
             const gustX = stormDir * totalStorm * (8.4 + (i % 5) * 1.25);
             const gustY = totalStorm * Math.sin(p.seed + time * 2.3) * 2.9;
             const halchalX =
@@ -225,8 +246,22 @@ export function createPetalStorm(): PetalStormRig {
             const halchalY = -0.25 + Math.cos(time * 1.15 + p.pos.x * 0.7 + p.seed) * 0.36;
             const halchalZ = Math.sin(time * 1.25 + p.seed) * 0.28;
 
-            p.pos.x += (p.vel.x + halchalX + gustX) * safeDt;
-            p.pos.y += (p.vel.y + halchalY + gustY) * safeDt;
+            // Cursor wake repulsion & spin near loose bouquet petals
+            const dx = p.pos.x - cx;
+            const dy = p.pos.y - cy;
+            const dist = Math.hypot(dx, dy);
+            let pushX = 0;
+            let pushY = 0;
+            let spinBoost = 0;
+            if (dist < 1.05 && dist > 0.001) {
+              const f = Math.pow(1 - dist / 1.05, 1.4) * (1.2 + cSpeed * 1.8);
+              pushX = (dx / dist) * f + cvx * f * 0.35;
+              pushY = (dy / dist) * f + cvy * f * 0.35;
+              spinBoost = f * 3.5;
+            }
+
+            p.pos.x += (p.vel.x + halchalX + gustX + pushX) * safeDt;
+            p.pos.y += (p.vel.y + halchalY + gustY + pushY) * safeDt;
             p.pos.z += (p.vel.z + halchalZ) * safeDt;
 
             if (p.pos.x > 6.5) p.pos.x = -6.5;
@@ -236,7 +271,7 @@ export function createPetalStorm(): PetalStormRig {
             if (p.pos.z > 3.2) p.pos.z = -2.4;
             if (p.pos.z < -2.4) p.pos.z = 3.2;
 
-            const spin = 1.3 + totalStorm * 4.8;
+            const spin = 1.3 + totalStorm * 4.8 + spinBoost;
             p.rot.x += p.rotSpeed.x * safeDt * spin;
             p.rot.y += p.rotSpeed.y * safeDt * spin;
             p.rot.z += p.rotSpeed.z * safeDt * spin;

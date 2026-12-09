@@ -2,7 +2,7 @@ import React, { useEffect, useRef } from 'react';
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { BOUQUETS } from '../data/bouquets';
-import { createHeroRanunculus } from './heroRanunculus';
+import { createHeroRanunculus, CursorState } from './heroRanunculus';
 import { createPetalStorm } from './petalStorm';
 import { createSilkRibbon } from './silkRibbon';
 
@@ -233,7 +233,10 @@ export const EnvoiScene: React.FC<EnvoiSceneProps> = ({
       return { group: g, geom, mat, tex, shadow };
     });
 
-    const pointer = { x: 0, y: 0, smoothX: 0, smoothY: 0 };
+    const pointer = { x: 0, y: 0, smoothX: 0, smoothY: 0, prevWX: 0, prevWY: 0 };
+    const cursorWorld: CursorState = { x: 99, y: 99, vx: 0, vy: 0, speed: 0 };
+    const rayVec = new THREE.Vector3();
+    const rayDir = new THREE.Vector3();
     const onPointerMove = (e: PointerEvent) => {
       const rect = container.getBoundingClientRect();
       pointer.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
@@ -278,8 +281,24 @@ export const EnvoiScene: React.FC<EnvoiSceneProps> = ({
       const curStage = stageRef.current;
       const isMobile = container.clientWidth < 860;
 
-      pointer.smoothX += (pointer.x - pointer.smoothX) * 0.07;
-      pointer.smoothY += (pointer.y - pointer.smoothY) * 0.07;
+      pointer.smoothX += (pointer.x - pointer.smoothX) * 0.14;
+      pointer.smoothY += (pointer.y - pointer.smoothY) * 0.14;
+
+      // Project pointer onto z=0 world plane for localized petal flutter ("halchal")
+      rayVec.set(pointer.smoothX, pointer.smoothY, 0.5).unproject(camera);
+      rayDir.copy(rayVec).sub(camera.position).normalize();
+      if (Math.abs(rayDir.z) > 0.001) {
+        const tZ = -camera.position.z / rayDir.z;
+        const wx = camera.position.x + rayDir.x * tZ;
+        const wy = camera.position.y + rayDir.y * tZ;
+        cursorWorld.vx = (wx - pointer.prevWX) / Math.max(rawDt, 0.008);
+        cursorWorld.vy = (wy - pointer.prevWY) / Math.max(rawDt, 0.008);
+        cursorWorld.speed = Math.hypot(cursorWorld.vx, cursorWorld.vy) * 0.28;
+        cursorWorld.x = wx;
+        cursorWorld.y = wy;
+        pointer.prevWX = wx;
+        pointer.prevWY = wy;
+      }
 
       // 1) Scroll-Driven Petals-to-Rose Assembly + Dive
       const targetAsm = curStage === 0 ? introProgressRef.current : 1.0;
@@ -289,7 +308,7 @@ export const EnvoiScene: React.FC<EnvoiSceneProps> = ({
       diveProgress = THREE.MathUtils.lerp(diveProgress, targetDive, rawDt * 2.4);
 
       const heroVis = curStage <= 2 ? 1.0 : Math.max(0, 1 - (diveProgress - 0.75) * 4.0);
-      heroRanunculus.update(clockTime, smoothAssemble, diveProgress, heroVis);
+      heroRanunculus.update(clockTime, smoothAssemble, diveProgress, heroVis, cursorWorld);
 
       // Camera Choreography
       let targetCamX = pointer.smoothX * 0.14;
@@ -382,7 +401,8 @@ export const EnvoiScene: React.FC<EnvoiSceneProps> = ({
         dt || 0.016,
         stormMode,
         smoothAssemble,
-        shakeEnergyRef.current * 0.6
+        shakeEnergyRef.current * 0.6,
+        cursorWorld
       );
 
       renderer.render(scene, camera);
