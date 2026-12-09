@@ -552,7 +552,7 @@ body,
   flex-direction: column;
   align-items: center;
   justify-content: flex-start;
-  padding: 5.5rem 3vw 4rem;
+  padding: 3.6rem 3vw 3.5rem;
   pointer-events: none;
 }
 
@@ -580,14 +580,14 @@ body,
 
 .grand-caps {
   display: block;
-  font-size: clamp(2.8rem, 7vw, 6.2rem);
+  font-size: clamp(2.2rem, 5.2vw, 4.6rem);
 }
 
 .grand-italic {
   display: block;
   font-style: italic;
-  font-size: clamp(2.5rem, 6.4vw, 5.6rem);
-  margin-top: 0.08em;
+  font-size: clamp(2rem, 4.8vw, 4.2rem);
+  margin-top: 0.06em;
 }
 
 .finale-pill-cta {
