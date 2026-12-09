@@ -544,13 +544,148 @@ body,
   cursor: pointer;
 }
 
-/* Two-Step Finale */
-.finale-editorial {
+/* Grand Two-Step Video Finale (SIX BOUQUETS / LET YOUR FEELINGS bloom.) */
+.video-finale-stage {
   width: 100%;
   height: 100%;
   display: flex;
+  flex-direction: column;
   align-items: center;
-  padding: 5.5rem 4.2vw 5.5rem;
+  justify-content: flex-start;
+  padding: 5.5rem 3vw 4rem;
+  pointer-events: none;
+}
+
+.video-finale-hero {
+  text-align: center;
+  max-width: 64rem;
+  position: relative;
+  z-index: 14;
+  pointer-events: auto;
+}
+
+.finale-grand-title {
+  margin: 0;
+  font-family: var(--font-serif);
+  font-weight: 400;
+  line-height: 0.94;
+  color: rgba(42, 30, 26, 0.24);
+  letter-spacing: 0.02em;
+  text-shadow: 0 1px 0 rgba(255, 255, 255, 0.65);
+}
+
+.video-finale-hero.is-step2 .finale-grand-title {
+  color: rgba(38, 26, 22, 0.86);
+}
+
+.grand-caps {
+  display: block;
+  font-size: clamp(2.8rem, 7vw, 6.2rem);
+}
+
+.grand-italic {
+  display: block;
+  font-style: italic;
+  font-size: clamp(2.5rem, 6.4vw, 5.6rem);
+  margin-top: 0.08em;
+}
+
+.finale-pill-cta {
+  margin-top: 1.25rem;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.6rem;
+  padding: 0.58rem 1.25rem;
+  border-radius: 999px;
+  border: 1px solid rgba(38, 26, 22, 0.25);
+  background: rgba(255, 252, 247, 0.72);
+  backdrop-filter: blur(10px);
+  color: #261a16;
+  font-size: 0.7rem;
+  font-weight: 500;
+  letter-spacing: 0.14em;
+  cursor: pointer;
+  transition: transform 0.2s ease, background-color 0.2s ease;
+}
+
+.finale-pill-cta:hover {
+  transform: translateY(-1px);
+  background: rgba(255, 252, 247, 0.95);
+}
+
+.finale-step2-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 1.25rem;
+}
+
+.finale-floating-composer {
+  margin: 1rem auto 0;
+  max-width: 46rem;
+  padding: 0.9rem 1.2rem;
+  border-radius: 1rem;
+  background: rgba(252, 248, 242, 0.84);
+  border: 1px solid rgba(38, 26, 22, 0.14);
+  backdrop-filter: blur(14px);
+}
+
+.composer-inline-form {
+  display: grid;
+  grid-template-columns: 1fr 1.6fr 0.9fr auto;
+  gap: 0.65rem;
+  align-items: center;
+}
+
+.composer-inline-form input {
+  background: transparent;
+  border: none;
+  border-bottom: 1px solid rgba(38, 26, 22, 0.28);
+  padding: 0.42rem 0.2rem;
+  font-family: var(--font-serif);
+  font-size: 0.98rem;
+  color: #261a16;
+  outline: none;
+}
+
+.composer-inline-form .finale-pill-cta {
+  margin-top: 0;
+}
+
+.finale-sealed-banner {
+  margin: 1.1rem auto 0;
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 0.75rem;
+  padding: 0.65rem 1.15rem;
+  border-radius: 999px;
+  background: rgba(252, 248, 242, 0.88);
+  border: 1px solid rgba(38, 26, 22, 0.16);
+  backdrop-filter: blur(12px);
+  font-size: 0.84rem;
+}
+
+.wax-dot-inline {
+  width: 1.45rem;
+  height: 1.45rem;
+  border-radius: 999px;
+  display: inline-grid;
+  place-items: center;
+  color: #fff8f0;
+}
+
+.sealed-banner-text strong {
+  font-family: var(--font-serif);
+  font-weight: 600;
+}
+
+@media (max-width: 860px) {
+  .composer-inline-form {
+    grid-template-columns: 1fr;
+  }
 }
 
 .finale-left {

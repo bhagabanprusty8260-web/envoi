@@ -163,11 +163,18 @@ export function createPetalStorm(): PetalStormRig {
         const isAllowed =
           mode === 'intro-converge' || mode === 'dive'
             ? s === 0 || s === 1
+            : mode === 'finale'
+            ? true // Grand finale showers petals & leaves from ALL 6 bouquets!
             : activeIndices.has(s);
 
         if (mode === 'intro-converge' && introProgress >= 0.985) {
           mesh.visible = false;
           continue;
+        }
+
+        // Restore full vibrant natural colors for the all-6-bouquets finale shower
+        if (mode === 'finale') {
+          materials[s].color.set('#ffffff');
         }
 
         mesh.visible = isAllowed;

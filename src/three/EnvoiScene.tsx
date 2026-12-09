@@ -7,8 +7,8 @@ import { createPetalStorm } from './petalStorm';
 import { createSilkRibbon } from './silkRibbon';
 
 interface EnvoiSceneProps {
-  stage: number; // 0: swirl->converge, 1: rose formed, 2: dive, 3..8: bouquets 0..5, 9: finale-1, 10: finale-2
-  introProgress: number; // 0..1 continuous scroll-driven petal-to-rose convergence
+  stage: number; // 0: swirl->converge, 1: rose formed, 2: dive, 3..8: bouquets 0..5, 9: finale-1 (all 6), 10: finale-2 (bloom + seal)
+  introProgress: number;
   selectedFinaleBouquetIdx: number;
   shakePulse: number;
   motionPaused: boolean;
@@ -36,6 +36,20 @@ function createDropShadowTexture(): THREE.CanvasTexture {
   ctx.fillRect(0, 0, size, size);
   return new THREE.CanvasTexture(c);
 }
+
+// Panoramic overlapping fan layout for all 6 bouquets in Finale (left -> right)
+// Indices into BOUQUETS: 4(gold), 1(blush), 0(scarlet center-front), 3(burgundy), 2(blue/white), 5(orchid)
+const FINALE_FAN_SLOTS: Record<
+  number,
+  { x: number; y: number; z: number; scale: number; rotZ: number }
+> = {
+  4: { x: -2.05, y: -0.58, z: -0.45, scale: 0.62, rotZ: 0.12 },
+  1: { x: -1.16, y: -0.68, z: -0.1, scale: 0.68, rotZ: 0.06 },
+  0: { x: -0.14, y: -0.74, z: 0.22, scale: 0.74, rotZ: 0.01 },
+  3: { x: 0.42, y: -0.34, z: -0.42, scale: 0.64, rotZ: -0.02 },
+  2: { x: 1.18, y: -0.66, z: -0.08, scale: 0.66, rotZ: -0.06 },
+  5: { x: 2.02, y: -0.54, z: -0.4, scale: 0.62, rotZ: -0.11 },
+};
 
 export const EnvoiScene: React.FC<EnvoiSceneProps> = ({
   stage,
@@ -101,14 +115,18 @@ export const EnvoiScene: React.FC<EnvoiSceneProps> = ({
           activeBouquet.palette.petalIndices,
           activeBouquet.palette.petalTint
         );
+      } else if (stage >= 9 && stormTriggerRef.current) {
+        stormTriggerRef.current(1, [0, 1, 2, 3, 4, 5, 6, 7], '#ffffff');
       }
 
       if (activeBouquet) {
         ribbonColorsRef.current?.(activeBouquet.palette.ribbon, activeBouquet.palette.ribbonEdge);
-        activePetalsRef.current?.(
-          activeBouquet.palette.petalIndices,
-          activeBouquet.palette.petalTint
-        );
+        if (stage < 9) {
+          activePetalsRef.current?.(
+            activeBouquet.palette.petalIndices,
+            activeBouquet.palette.petalTint
+          );
+        }
       }
       prevStageRef.current = stage;
     }
@@ -119,7 +137,6 @@ export const EnvoiScene: React.FC<EnvoiSceneProps> = ({
     if (stageRef.current >= 9) {
       const b = BOUQUETS[selectedFinaleBouquetIdx];
       ribbonColorsRef.current?.(b.palette.ribbon, b.palette.ribbonEdge);
-      activePetalsRef.current?.(b.palette.petalIndices, b.palette.petalTint);
     }
   }, [selectedFinaleBouquetIdx]);
 
@@ -284,7 +301,6 @@ export const EnvoiScene: React.FC<EnvoiSceneProps> = ({
       pointer.smoothX += (pointer.x - pointer.smoothX) * 0.14;
       pointer.smoothY += (pointer.y - pointer.smoothY) * 0.14;
 
-      // Project pointer onto z=0 world plane for localized petal flutter ("halchal")
       rayVec.set(pointer.smoothX, pointer.smoothY, 0.5).unproject(camera);
       rayDir.copy(rayVec).sub(camera.position).normalize();
       if (Math.abs(rayDir.z) > 0.001) {
@@ -323,10 +339,11 @@ export const EnvoiScene: React.FC<EnvoiSceneProps> = ({
         targetCamY = 0;
       } else if (curStage >= 3 && curStage <= 8) {
         targetCamZ = isMobile ? 4.95 : 4.25;
-      } else if (curStage === 9) {
-        targetCamZ = 4.55;
-      } else if (curStage === 10) {
-        targetCamZ = isMobile ? 4.8 : 4.15;
+      } else if (curStage >= 9) {
+        // Wide panoramic studio framing for all 6 bouquets together!
+        targetCamZ = isMobile ? 6.2 : 4.7;
+        targetCamX = pointer.smoothX * 0.1;
+        targetCamY = pointer.smoothY * 0.05;
       }
 
       camera.position.x = THREE.MathUtils.lerp(camera.position.x, targetCamX, rawDt * 3.5);
@@ -334,19 +351,14 @@ export const EnvoiScene: React.FC<EnvoiSceneProps> = ({
       camera.position.z = THREE.MathUtils.lerp(camera.position.z, targetCamZ, rawDt * 3.5);
       camera.lookAt(0, 0, 0);
 
-      // 2) Bouquets Presentation
-      const activeIdx =
-        curStage >= 3 && curStage <= 8
-          ? curStage - 3
-          : curStage >= 9
-          ? finaleBouquetRef.current
-          : -1;
-
+      // 2) Bouquets Presentation (Individual N° 01..06 OR Panoramic All-6 Finale Fan!)
+      const isFinale = curStage >= 9;
+      const activeIdx = curStage >= 3 && curStage <= 8 ? curStage - 3 : -1;
       const shakeTilt = Math.sin(clockTime * 24) * 0.09 * shakeEnergyRef.current;
 
       for (let i = 0; i < bouquetSlots.length; i++) {
         const slot = bouquetSlots[i];
-        const isCurrent = i === activeIdx;
+        const isCurrent = isFinale || i === activeIdx;
         const targetP = isCurrent ? 1.0 : 0.0;
         bouquetPresence[i] = THREE.MathUtils.lerp(
           bouquetPresence[i],
@@ -357,35 +369,69 @@ export const EnvoiScene: React.FC<EnvoiSceneProps> = ({
         slot.group.visible = p > 0.02;
 
         if (slot.group.visible) {
-          const targetX =
-            curStage === 9 ? (isMobile ? 0 : 1.08) : curStage === 10 ? (isMobile ? 0 : 0.92) : 0;
-          const targetY = isMobile ? 0.34 : 0.04;
-          const blowAwayX = isCurrent ? 0 : (1 - p) * -2.8;
-          const blowAwayY = isCurrent ? 0 : (1 - p) * -0.4;
+          if (isFinale) {
+            const fan = FINALE_FAN_SLOTS[i];
+            const spreadScale = isMobile ? 0.72 : 1.0;
+            const isSelected = i === finaleBouquetRef.current;
+            const dCur = Math.hypot(cursorWorld.x - fan.x * spreadScale, cursorWorld.y - fan.y);
+            const hoverLift = dCur < 0.75 ? (1 - dCur / 0.75) * 0.14 : 0;
+            const selectedBoost = curStage === 10 && isSelected ? 0.08 : 0;
 
-          slot.group.position.set(
-            targetX + blowAwayX,
-            targetY + blowAwayY + Math.sin(clockTime * 1.1 + i) * 0.028,
-            (1 - p) * -0.8
-          );
-          const sc = (curStage === 9 ? 0.88 : isMobile ? 0.82 : 1.0) * (0.7 + p * 0.3);
-          slot.group.scale.setScalar(sc);
+            const tx = fan.x * spreadScale;
+            const ty =
+              fan.y +
+              (isMobile ? 0.25 : 0) +
+              hoverLift +
+              selectedBoost +
+              Math.sin(clockTime * 1.1 + i * 0.8) * 0.02;
+            const tz = fan.z + (curStage === 10 && isSelected ? 0.25 : 0);
 
-          slot.group.rotation.y = pointer.smoothX * 0.2 + Math.sin(clockTime * 0.45 + i) * 0.06;
-          slot.group.rotation.x = -pointer.smoothY * 0.1;
-          slot.group.rotation.z = shakeTilt + (isCurrent ? 0 : (1 - p) * -0.25);
+            slot.group.position.x = THREE.MathUtils.lerp(slot.group.position.x, tx, rawDt * 4.5);
+            slot.group.position.y = THREE.MathUtils.lerp(slot.group.position.y, ty, rawDt * 4.5);
+            slot.group.position.z = THREE.MathUtils.lerp(slot.group.position.z, tz, rawDt * 4.5);
 
-          slot.mat.opacity = p;
-          (slot.shadow.material as THREE.MeshBasicMaterial).opacity = p * 0.95;
+            const fScale = fan.scale * spreadScale * (0.65 + p * 0.35) * (1 + hoverLift * 0.45);
+            slot.group.scale.setScalar(fScale);
+            slot.group.rotation.y = pointer.smoothX * 0.12;
+            slot.group.rotation.x = -pointer.smoothY * 0.06;
+            slot.group.rotation.z = THREE.MathUtils.lerp(
+              slot.group.rotation.z,
+              fan.rotZ + Math.sin(clockTime * 0.7 + i) * 0.018,
+              rawDt * 4.5
+            );
+            slot.mat.opacity = p;
+            (slot.shadow.material as THREE.MeshBasicMaterial).opacity = p * 0.72;
+          } else {
+            const targetY = isMobile ? 0.34 : 0.04;
+            const blowAwayX = isCurrent ? 0 : (1 - p) * -2.8;
+            const blowAwayY = isCurrent ? 0 : (1 - p) * -0.4;
+
+            // Gentle cursor proximity sway on active bouquet
+            const bCurDist = Math.hypot(cursorWorld.x, cursorWorld.y);
+            const curSway = bCurDist < 1.2 ? (1 - bCurDist / 1.2) * cursorWorld.vx * 0.015 : 0;
+
+            slot.group.position.set(
+              blowAwayX,
+              targetY + blowAwayY + Math.sin(clockTime * 1.1 + i) * 0.028,
+              (1 - p) * -0.8
+            );
+            const sc = (isMobile ? 0.82 : 1.0) * (0.7 + p * 0.3);
+            slot.group.scale.setScalar(sc);
+
+            slot.group.rotation.y =
+              pointer.smoothX * 0.22 + Math.sin(clockTime * 0.45 + i) * 0.06;
+            slot.group.rotation.x = -pointer.smoothY * 0.1;
+            slot.group.rotation.z = shakeTilt + curSway + (isCurrent ? 0 : (1 - p) * -0.25);
+
+            slot.mat.opacity = p;
+            (slot.shadow.material as THREE.MeshBasicMaterial).opacity = p * 0.95;
+          }
         }
       }
 
-      // 3) Orbiting Silk Ribbon
-      const ribbonMode =
-        curStage <= 2 ? 'hidden' : curStage === 10 ? 'cinch-bow' : 'orbit';
-      const ribbonX =
-        curStage === 9 ? (isMobile ? 0 : 1.08) : curStage === 10 ? (isMobile ? 0 : 0.92) : 0;
-      silkRibbon.update(clockTime, ribbonMode, ribbonX);
+      // 3) Orbiting Silk Ribbon (visible around individual bouquets N° 01..06; hidden in 6-bouquet fan so fan shines)
+      const ribbonMode = curStage >= 3 && curStage <= 8 ? 'orbit' : 'hidden';
+      silkRibbon.update(clockTime, ribbonMode, 0);
 
       // 4) Photorealistic Petal Storm ("flower ki tukde")
       const stormMode =
@@ -401,7 +447,7 @@ export const EnvoiScene: React.FC<EnvoiSceneProps> = ({
         dt || 0.016,
         stormMode,
         smoothAssemble,
-        shakeEnergyRef.current * 0.6,
+        shakeEnergyRef.current * 0.6 + (curStage === 10 ? 0.15 : 0),
         cursorWorld
       );
 

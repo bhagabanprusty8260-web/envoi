@@ -190,13 +190,15 @@ export function App() {
       ? BOUQUETS[selectedBouquetIdx]
       : null;
 
-  const isDark = stage === 2 || Boolean(activeBouquet?.palette.isDark);
+  const isDark = stage === 2 || (stage >= 3 && stage <= 8 && Boolean(activeBouquet?.palette.isDark));
 
   const bgGradient =
     stage <= 1
       ? 'radial-gradient(circle at 50% 48%, #f6f0e8 0%, #efe6db 100%)'
       : stage === 2
       ? 'radial-gradient(circle at 50% 50%, #2b1316 0%, #14090b 100%)'
+      : stage >= 9
+      ? 'radial-gradient(circle at 50% 42%, #faf6f0 0%, #eee5da 100%)'
       : activeBouquet
       ? `radial-gradient(circle at 50% 48%, ${activeBouquet.palette.bgTop} 0%, ${activeBouquet.palette.bgBottom} 100%)`
       : 'radial-gradient(circle at 50% 48%, #f3ebe2 0%, #e5d9cc 100%)';
@@ -289,11 +291,8 @@ export function App() {
             onMessageChange={setMessage}
             sender={sender}
             onSenderChange={setSender}
-            onSealAndSend={() => {
-              setBagCount((c) => c + 1);
-              setStage(10);
-            }}
-            onBackToCompose={() => setStage(9)}
+            onAdvanceStep={() => setStage(10)}
+            onSealAndSend={() => setBagCount((c) => c + 1)}
             onReplay={() => {
               setIntroProgress(0);
               setStage(0);
