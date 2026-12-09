@@ -110,9 +110,9 @@ export function createPetalStorm(): PetalStormRig {
         swirlRadius: r,
         swirlAngle: angle,
         swirlZ: (((idx * 23) % 100) / 100 - 0.5) * 2.0,
-        // Staggered arrival across the scroll window (0.50 -> 0.98)
-        arrivalThreshold: 0.50 + frac * 0.48,
-        targetRadius: 0.06 + frac * 0.52,
+        // Petals pack densely right over the center (0.0 -> 0.48) before whorls emerge
+        arrivalThreshold: 0.62 + frac * 0.36,
+        targetRadius: 0.01 + frac * 0.48,
       });
     }
     particleBanks.push(bank);
@@ -200,9 +200,9 @@ export function createPetalStorm(): PetalStormRig {
               p.rot.z + time * p.rotSpeed.z
             );
 
-            // Scale down cleanly to 0 right as it merges into the Rose whorl
-            const tuckScale = localP > 0.84 ? Math.max(0, 1 - (localP - 0.84) / 0.16) : 1;
-            dummy.scale.setScalar(p.scale * (0.9 - easeP * 0.22) * tuckScale);
+            // Keep petals packed densely over center until the whorl covers them, then tuck cleanly!
+            const tuckScale = localP > 0.9 ? Math.max(0, 1 - (localP - 0.9) / 0.1) : 1;
+            dummy.scale.setScalar(p.scale * (0.94 - easeP * 0.14) * tuckScale);
           } else if (mode === 'dive') {
             const ang = p.swirlAngle + time * 0.38;
             p.pos.x += Math.cos(ang) * safeDt * 3.8;

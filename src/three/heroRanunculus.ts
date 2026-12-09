@@ -47,6 +47,7 @@ export function createHeroRanunculus(): HeroRanunculusRig {
     const mat = new THREE.MeshBasicMaterial({
       map: tex,
       transparent: true,
+      alphaTest: 0.02,
       depthWrite: false,
       side: THREE.DoubleSide,
     });
@@ -62,8 +63,8 @@ export function createHeroRanunculus(): HeroRanunculusRig {
   return {
     group,
     update(time, assembleProgress, diveProgress, visibility) {
-      // Wait until the petals have physically gathered around the center (>= 0.54)
-      group.visible = visibility > 0.01 && assembleProgress > 0.54;
+      // Wait until petals have tightly packed over the center (>= 0.62)
+      group.visible = visibility > 0.01 && assembleProgress >= 0.62;
       if (!group.visible) return;
 
       const easeDive = diveProgress * diveProgress * (3 - 2 * diveProgress);
@@ -71,17 +72,17 @@ export function createHeroRanunculus(): HeroRanunculusRig {
 
       for (const layer of whorls) {
         const w = layer.index;
-        // Sequential spiral unfurl from center heart (0.54..0.76) out to guard petals (0.78..1.00)
-        const startP = 0.54 + w * 0.04;
-        const span = 0.22;
+        // Sequential spiral unfurl from center (0.62..0.80) out to outer guard petals (0.82..1.00)
+        const startP = 0.62 + w * 0.035;
+        const span = 0.17;
         const localT = THREE.MathUtils.clamp((assembleProgress - startP) / span, 0, 1);
         const easeT = localT * localT * (3 - 2 * localT);
 
-        layer.mesh.visible = easeT > 0.04;
+        layer.mesh.visible = localT > 0.02;
         if (!layer.mesh.visible) continue;
 
-        // Grow cleanly from inside the dense crimson petal cluster at FULL rich color (no pale ghost opacity!)
-        const startScale = w <= 1 ? 0.12 : 0.42 + w * 0.05;
+        // Always full rich crimson (opacity = 1.0 during assembly — never semi-transparent gray!)
+        const startScale = w <= 1 ? 0.28 : 0.55 + w * 0.04;
         const assembledScale = THREE.MathUtils.lerp(startScale, 1.0, easeT);
         const diveScale = 1 + easeDive * (1.25 + w * 0.18);
 
@@ -89,15 +90,13 @@ export function createHeroRanunculus(): HeroRanunculusRig {
 
         const spinDir = w % 2 === 0 ? 1 : -1;
         layer.mesh.rotation.z =
-          (1 - easeT) * 1.15 * spinDir + easeDive * (0.14 + w * 0.03) * spinDir;
+          (1 - easeT) * 1.05 * spinDir + easeDive * (0.14 + w * 0.03) * spinDir;
 
         layer.mesh.position.z =
-          layer.baseZ - (1 - easeT) * (0.14 + w * 0.03) + easeDive * (0.75 + w * 0.16);
+          layer.baseZ - (1 - easeT) * 0.08 + easeDive * (0.75 + w * 0.16);
 
         const fadeOutDive = Math.max(0, 1 - easeDive * (0.94 - w * 0.02));
-        // Keep opacity crisp (1.0 once past threshold) during assembly so it never looks washed-out grey-pink
-        const asmOpacity = THREE.MathUtils.clamp(easeT * 3.2, 0, 1);
-        layer.mat.opacity = visibility * asmOpacity * fadeOutDive;
+        layer.mat.opacity = visibility * fadeOutDive;
       }
     },
     dispose() {
