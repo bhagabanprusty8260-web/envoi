@@ -37,18 +37,18 @@ function createDropShadowTexture(): THREE.CanvasTexture {
   return new THREE.CanvasTexture(c);
 }
 
-// Panoramic overlapping fan layout for all 6 bouquets in Finale (left -> right)
-// Indices into BOUQUETS: 4(gold), 1(blush), 0(scarlet center-front), 3(burgundy), 2(blue/white), 5(orchid)
+// Panoramic crescent fan layout for all 6 bouquets in Finale (left -> right)
+// Evenly spaced so every bouquet, wrap, bow, and stem is clearly visible without overlap blocking
 const FINALE_FAN_SLOTS: Record<
   number,
   { x: number; y: number; z: number; scale: number; rotZ: number }
 > = {
-  4: { x: -2.05, y: -0.58, z: -0.45, scale: 0.62, rotZ: 0.12 },
-  1: { x: -1.16, y: -0.68, z: -0.1, scale: 0.68, rotZ: 0.06 },
-  0: { x: -0.14, y: -0.74, z: 0.22, scale: 0.74, rotZ: 0.01 },
-  3: { x: 0.42, y: -0.34, z: -0.42, scale: 0.64, rotZ: -0.02 },
-  2: { x: 1.18, y: -0.66, z: -0.08, scale: 0.66, rotZ: -0.06 },
-  5: { x: 2.02, y: -0.54, z: -0.4, scale: 0.62, rotZ: -0.11 },
+  4: { x: -2.28, y: -0.32, z: -0.32, scale: 0.56, rotZ: 0.14 },
+  1: { x: -1.38, y: -0.44, z: -0.06, scale: 0.62, rotZ: 0.08 },
+  0: { x: -0.46, y: -0.52, z: 0.18, scale: 0.65, rotZ: 0.03 },
+  3: { x: 0.48, y: -0.5, z: 0.14, scale: 0.64, rotZ: -0.03 },
+  2: { x: 1.4, y: -0.43, z: -0.08, scale: 0.61, rotZ: -0.08 },
+  5: { x: 2.28, y: -0.3, z: -0.32, scale: 0.57, rotZ: -0.13 },
 };
 
 export const EnvoiScene: React.FC<EnvoiSceneProps> = ({
@@ -340,8 +340,8 @@ export const EnvoiScene: React.FC<EnvoiSceneProps> = ({
       } else if (curStage >= 3 && curStage <= 8) {
         targetCamZ = isMobile ? 4.95 : 4.25;
       } else if (curStage >= 9) {
-        // Wide panoramic studio framing for all 6 bouquets together!
-        targetCamZ = isMobile ? 6.2 : 4.7;
+        // Wide panoramic studio framing for all 6 bouquets side-by-side!
+        targetCamZ = isMobile ? 6.8 : 4.95;
         targetCamX = pointer.smoothX * 0.1;
         targetCamY = pointer.smoothY * 0.05;
       }
